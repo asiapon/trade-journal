@@ -315,6 +315,10 @@ export async function syncPositions(codes) {
     }
     S.positionsOk = true;
   } catch (e) {
+    /* v3.23.6 失败不再静默：表数据滞后会直接表现为「成本/已实现盈亏不对」，
+       必须留下可排查的痕迹（NetLog + console），下次 boot 会自动重试全量校准 */
+    try { NetLog.push('sync', 'positions', false, 0, e.message || String(e), { err: e.message || String(e) }); } catch (_e) { /* */ }
+    console.warn('[syncPositions] 持仓表同步失败，渲染层回落现算：', e);
     S.positionsOk = false;
   }
 }
