@@ -121,11 +121,13 @@ export function renderHoldings() {
     const dp = dayPnlOf(h.code, h.qty, price, prevClose);
     const dayPnl = dp ? dp.pnl : null;
     const dayBase = dp ? dp.base : null;
-    /* 当日盈亏率 = 当日盈亏 / (期初市值 + 当日买入投入)；缺分母时不显示，宁缺勿错 */
+    /* 当日盈亏率 = 当日盈亏 / (期初市值 + 当日买入投入)；缺分母时不显示，宁缺勿错
+       v3.23.7 浮动盈亏率分母同样加保护：账本口径下占用资金可能≤0（历史盈利滚入），
+       此时盈亏率无意义，宁缺勿错 */
     const dayPct = dp && dp.base > 0 ? dp.pnl / dp.base : null;
     /* 清仓股盈亏列 = 该股全部已实现盈亏（整轮结果，vs 成本）；持仓股 = 摊薄累计盈亏 */
     const float = cleared ? (h.realized || 0) : (price != null ? h.qty * price - h.dilutedValue : null);
-    const floatPct = !cleared && price != null && costPrice ? float / h.dilutedValue : null;
+    const floatPct = !cleared && price != null && h.dilutedValue > 0 ? float / h.dilutedValue : null;
     return { h, cleared, price, prevClose, costPrice, mv, float, floatPct, dayPnl, dayPct, dayBase, color: WB_COLORS[i % WB_COLORS.length] };
   });
   /* 今日清仓股的落地盈亏（已在 rows 中） */

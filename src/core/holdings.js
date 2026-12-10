@@ -13,6 +13,10 @@
      改基线不会改写历史。
    v3.23.3 基线存储并入 positions 表（is_base=1 行 + base_qty/base_cost 快照列），
    settings.pos_base 中转层退役；读取入口 posBases() 对新旧存储做了透明兼容。
+   v3.23.7 摊薄成本改为「永续账本」模型：每只股票一个账户，占用资金 =
+   Σ买入净额 − Σ卖出净额（基线股票从基线成本起算），清仓只归零股数与
+   加权成本，摊薄累计器贯穿清仓永不清零——清仓再买时之前盈亏继续滚入
+   新持仓成本，与券商 APP 摊薄成本口径一致。
    ============================================================ */
 import { S } from './app-state.js';
 
@@ -91,9 +95,16 @@ function applyTrade(h, t) {
     }
     h.realizedOp += pnlOp;
     h.costValue -= t.quantity * avg;
-    h.dilutedValue -= net;                          // 摊薄：盈亏滚入
+    h.dilutedValue -= net;              // 账本口径：占用资金 = 累计投入 − 累计回收
     h.qty -= t.quantity;
-    if (h.qty <= 0.0001) { h.qty = 0; h.costValue = 0; h.dilutedValue = 0; }
+    /* 清仓处理（v3.23.7 账本模型）：
+       - qty 归零、加权成本 costValue 归零（它是「当前这一轮」的统计基准，
+         卖出盈亏 vs 加权成本必须按本轮算，清仓后新一轮从零起算）；
+       - 摊薄累计器 dilutedValue **不清零**——它代表这只股票的永续账户
+         （占用资金 = Σ买入净额 − Σ卖出净额），清仓只是股数=0 的中间态，
+         当天再买/日后再买都继续滚动：之前赚的钱摊低成本、亏的钱摊高成本，
+         与券商 APP 的摊薄成本口径一致。清仓股的 dilutedValue = −累计已实现盈亏。 */
+    if (h.qty <= 0.0001) { h.qty = 0; h.costValue = 0; }
     h.timeline.push({ t, avg, realized: pnl, realizedOp: pnlOp });
   }
 }

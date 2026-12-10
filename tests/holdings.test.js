@@ -241,3 +241,72 @@ describe('positions 表同步（v3.23.2 / v3.23.3 基线快照）', () => {
     expect(positionNeedsUpdate(baseRow('000063', '中兴通讯', 'sz', 13500, 48.04371926, '2026-01-01'), rec2)).toBe(true);
   });
 });
+
+/* ============================================================
+   v3.23.7 摊薄成本「永续账本」模型：清仓不清零，再买继续滚
+   （复现 2026-12-10 上海艾录 / 泰晶科技 两笔真实数据）
+   ============================================================ */
+describe('清仓再买：摊薄成本终身累计（账本口径）', () => {
+  it('盈利清仓后同日再买：盈亏滚入，成本低于新买价（上海艾录 301062）', () => {
+    S.trades = [
+      tr('buy', '301062', 6.86, 1000, '2026-12-09T15:03:00', { fee: { total: 5 }, net_amount: 6865 }),
+      tr('sell', '301062', 7.05, 1000, '2026-12-10T13:39:00', { fee: { total: 8.53 }, net_amount: 7041.47 }),
+      tr('buy', '301062', 7.28, 400, '2026-12-10T13:51:00', { fee: { total: 5 }, net_amount: 2917 }),
+    ];
+    const h = computeHoldings().find(x => x.code === '301062');
+    expect(h.qty).toBe(400);
+    // 账本：6865 − 7041.47 + 2917 = 2740.53 → 成本 6.8513（盈利 176.47 滚入，低于买价 7.28）
+    expect(h.dilutedValue).toBeCloseTo(2740.53, 6);
+    expect(h.dilutedValue / h.qty).toBeCloseTo(6.851325, 5);
+    // 加权成本（新一轮统计基准）仍从新买价起算
+    expect(h.costValue / h.qty).toBeCloseTo(7.2925, 6);
+    expect(h.realized).toBeCloseTo(176.47, 6);
+  });
+
+  it('亏损清仓后同日再买：亏损滚入，成本高于新买价；多轮清仓贯穿累计（泰晶科技 603738）', () => {
+    S.trades = [
+      tr('buy', '603738', 20.78, 500, '2026-11-20T13:33:00', { fee: { total: 5 }, net_amount: 10395 }),
+      tr('sell', '603738', 20.40, 500, '2026-11-23T14:40:00', { fee: { total: 10.1 }, net_amount: 10189.9 }),
+      tr('buy', '603738', 23.32, 1000, '2026-12-01T10:19:00', { fee: { total: 5 }, net_amount: 23325 }),
+      tr('sell', '603738', 23.41, 1000, '2026-12-02T10:26:00', { fee: { total: 16.71 }, net_amount: 23393.29 }),
+      tr('buy', '603738', 23.95, 700, '2026-12-03T10:17:00', { fee: { total: 5 }, net_amount: 16770 }),
+      tr('buy', '603738', 24.55, 200, '2026-12-04T14:08:00', { fee: { total: 5 }, net_amount: 4915 }),
+      // 12-10 15:01 先卖 900 清仓、再买 1000（时间戳相同，按录入顺序先卖后买）
+      tr('sell', '603738', 22.53, 900, '2026-12-10T15:01:00', { fee: { total: 15.14 }, net_amount: 20261.86 }),
+      tr('buy', '603738', 22.53, 1000, '2026-12-10T15:01:00', { fee: { total: 5 }, net_amount: 22535 }),
+    ];
+    const h = computeHoldings().find(x => x.code === '603738');
+    expect(h.qty).toBe(1000);
+    // 三轮盈亏（−205.1 +68.29 −1423.14 = −1559.95）全部滚入 → 成本 24.095 > 买价 22.535
+    expect(h.dilutedValue).toBeCloseTo(24094.95, 4);
+    expect(h.dilutedValue / h.qty).toBeCloseTo(24.09495, 5);
+    expect(h.realized).toBeCloseTo(-1559.95, 4);
+    // 加权成本 = 当前一轮（1000 股新买）的基准
+    expect(h.costValue / h.qty).toBeCloseTo(22.535, 6);
+  });
+
+  it('清仓股账本余额为负（= −累计已实现盈亏），再买后从负数继续滚', () => {
+    S.trades = [
+      tr('buy', '600001', 10.00, 1000, '2026-11-01T10:00:00'),
+      tr('sell', '600001', 12.00, 1000, '2026-11-02T10:00:00'),  // 清仓，盈利 +2000
+      tr('buy', '600001', 11.00, 500, '2026-11-03T10:00:00'),    // 再买
+    ];
+    const h = computeHoldings().find(x => x.code === '600001');
+    expect(h.qty).toBe(500);
+    expect(h.dilutedValue).toBeCloseTo(10000 - 12000 + 5500, 6);  // 3500
+    expect(h.dilutedValue / h.qty).toBeCloseTo(7.00, 6);          // 买价 11 − 每股盈利 4
+  });
+
+  it('基线 + 清仓再买：基线成本起算，之后的盈亏继续滚入', () => {
+    S.positions = [baseRow('600002', '测试乙', 'sh', 1000, 5.10, '2026-11-10')];
+    S.trades = [
+      tr('sell', '600002', 5.20, 1000, '2026-11-11T14:00:00'),   // 清仓，盈利 +100
+      tr('buy', '600002', 5.00, 500, '2026-11-12T10:00:00'),     // 再买
+    ];
+    const h = computePositions().find(x => x.code === '600002');
+    expect(h.qty).toBe(500);
+    // 账本：5100 − 5200 + 2500 = 2400 → 成本 4.80（盈利滚入）
+    expect(h.dilutedValue).toBeCloseTo(2400, 6);
+    expect(h.dilutedValue / h.qty).toBeCloseTo(4.80, 6);
+  });
+});
