@@ -10,6 +10,7 @@
      · POST /api/asr            硅基流动转写代理（secret ASR_API_KEY）
      · POST /api/asr/tencent    腾讯云一句话识别 TC3 签名（secrets TENCENT_*，
                                 WebCrypto 版 HMAC，无 Node crypto 依赖）
+     · GET  /api/hot/ths|em     热股榜代理（同花顺热股 / 东财人气榜，无 CORS 头直连不了）
      · GET  /api/sync/status    无服务端定时采集（ Workers cron 后续可加），如实返回
    鉴权：RPC 走 p_token（app_sessions，30 天）；/api/* 走 x-sj-token 头。
    不支持：Python 技能包（/api/pack/* 缺席 → 前端技能中心相应项不可用，其余无影响）。
@@ -70,6 +71,61 @@ export default {
           asrTencent: !!(env.TENCENT_SECRET_ID && env.TENCENT_SECRET_KEY),
           syncCron: false,                                   // cron trigger 可后续加
         });
+      }
+
+      /* ---------- 热股榜代理（v3.23.8）：同花顺热股 + 东财人气榜 ----------
+         浏览器直连这两个源都没有 CORS 头，经 Worker 服务端转发。
+         同花顺：dq.10jqka.com.cn 热股榜（list_type=normal 才是热股榜，rs 会 Param Error），
+         返回 code/name/rise_and_fall/rate(热度值)/analyse(题材归因)。
+         东财：emappdata 人气榜只给代码+排名，名称/涨跌幅由前端用全市场快照回填。 */
+      if (path === '/api/hot/ths') {
+        const t0 = Date.now();
+        try {
+          const r = await fetch('https://dq.10jqka.com.cn/fuyao/hot_list_data/out/hot_list/v1/stock?stock_type=a&type=hour&list_type=normal', {
+            headers: { 'User-Agent': 'Mozilla/5.0 (compatible; trade-journal/1.0; +https://cict.cc.cd)' },
+            signal: AbortSignal.timeout(15000),
+          });
+          const j = await r.json().catch(() => ({}));
+          const raw = (j && j.status_code === 0 && j.data && Array.isArray(j.data.stock_list)) ? j.data.stock_list : [];
+          const list = raw.slice(0, 50).map(s => ({
+            code: String(s.code || '').replace(/\D/g, '').padStart(6, '0'),
+            name: String(s.name || ''),
+            pct: s.rise_and_fall != null ? Number(s.rise_and_fall) : null,
+            heat: s.rate != null ? Number(s.rate) : null,
+            reason: String(s.analyse || '').replace(/\s+/g, ' ').trim().slice(0, 160),
+          }));
+          logToD1(db, 'hot', '同花顺 热股榜(代理)', list.length > 0, Date.now() - t0, list.length + ' 只', '');
+          if (!list.length) return jres(bad('同花顺热股榜返回空（status_code=' + (j && j.status_code) + '）'), 502);
+          return jres({ ok: true, list, at: nowIso() });
+        } catch (e) {
+          logToD1(db, 'hot', '同花顺 热股榜(代理)', false, Date.now() - t0, e.message || String(e), '');
+          return jres(bad('同花顺热股榜拉取失败：' + (e.message || e)), 502);
+        }
+      }
+      if (path === '/api/hot/em') {
+        const t0 = Date.now();
+        try {
+          const r = await fetch('https://emappdata.eastmoney.com/stockrank/getAllCurrentList', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ appId: 'appId01', globalId: '7c1f2b3a4d5e6f809a8b7c6d5e4f3a2b', marketType: '', pageNo: 1, pageSize: 100 }),
+            signal: AbortSignal.timeout(15000),
+          });
+          const j = await r.json().catch(() => ({}));
+          const raw = (j && Array.isArray(j.data)) ? j.data : [];
+          const list = raw.map(x => {
+            const sc = String(x.sc || '');
+            const code = String(x.code || sc.replace(/^[A-Z]+/i, '')).replace(/\D/g, '').padStart(6, '0');
+            const mkt = sc.slice(0, 2).toLowerCase();
+            return { code, mkt: mkt === 'sh' || mkt === 'sz' || mkt === 'bj' ? mkt : '', rk: x.rk != null ? Number(x.rk) : null, rc: x.rc != null ? Number(x.rc) : null, hisRc: x.hisRc != null ? Number(x.hisRc) : null };
+          });
+          logToD1(db, 'hot', '东财 人气榜(代理)', list.length > 0, Date.now() - t0, list.length + ' 只', '');
+          if (!list.length) return jres(bad('东财人气榜返回空（status=' + (j && j.status) + '）'), 502);
+          return jres({ ok: true, list, at: nowIso() });
+        } catch (e) {
+          logToD1(db, 'hot', '东财 人气榜(代理)', false, Date.now() - t0, e.message || String(e), '');
+          return jres(bad('东财人气榜拉取失败：' + (e.message || e)), 502);
+        }
       }
 
       /* ---------- RPC 兼容层（与 WorkBuddy 云端 / 自托管同协议） ---------- */

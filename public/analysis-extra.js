@@ -52,6 +52,11 @@ const state = {
   set snapMeta(v) { AX.snapMeta = v; },
   get heatSort() { return AX.heatSort; },
   set heatSort(v) { AX.heatSort = v; },
+  /* v3.23.8 热股榜缓存：{ ths:[...]|null, em:[...]|null }，10 分钟客户端缓存 */
+  get hot() { return AX.hot; },
+  set hot(v) { AX.hot = v; },
+  get hotAt() { return AX.hotAt; },
+  set hotAt(v) { AX.hotAt = v; },
   get batch() { return AX.batch; },
   set batch(v) { AX.batch = v; },
   get risk() { return AX.risk; },
@@ -811,6 +816,77 @@ function boardMemberTable(b) {
     + `<div class="hh-board-wrap"><table class="hh-tbl"><thead><tr><th>名称</th><th class="num">现价</th><th class="num">涨跌幅</th><th class="num">成交额</th><th>状态</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
+/* ---- v3.23.8 热股榜：同花顺热股（热度值+题材归因）× 东财人气榜 ----
+   两个源浏览器直连都没有 CORS 头，走 Worker /api/hot/ths|em 代理。
+   东财只返回代码+排名：名称/涨跌幅用全市场快照（state.snap）回填。 */
+async function fetchHotLists(force) {
+  const TTL = 10 * 60 * 1000;
+  if (!force && state.hot && state.hotAt && Date.now() - state.hotAt < TTL) return state.hot;
+  const t0 = Date.now();
+  const [ths, em] = await Promise.allSettled([
+    fetch('/api/hot/ths').then(r => r.json()),
+    fetch('/api/hot/em').then(r => r.json()),
+  ]);
+  const pick = x => (x.status === 'fulfilled' && x.value && x.value.ok && Array.isArray(x.value.list)) ? x.value.list : null;
+  state.hot = { ths: pick(ths), em: pick(em) };
+  state.hotAt = Date.now();
+  NetLog.push('hot', '热股榜 同花顺+东财(代理)', !!(state.hot.ths || state.hot.em), Date.now() - t0,
+    `同花顺 ${state.hot.ths ? state.hot.ths.length + '只' : '失败'} / 东财 ${state.hot.em ? state.hot.em.length + '只' : '失败'}`, '');
+  return state.hot;
+}
+function fmtHeatNum(n) {
+  if (n == null || isNaN(n)) return '—';
+  return n >= 1e8 ? (n / 1e8).toFixed(1) + '亿' : n >= 1e4 ? (n / 1e4).toFixed(1) + '万' : String(Math.round(n));
+}
+function hotListHtml(hot, snap) {
+  if (!hot) return '<div class="empty-tip">热股榜加载中…</div>';
+  const sq = code => (snap && snap[code]) || null;
+  let thsHtml;
+  if (hot.ths && hot.ths.length) {
+    thsHtml = '<div class="hh-sub2">同花顺热股榜（小时级 · 热度值 + 题材归因）</div>'
+      + '<div class="hh-wrap"><table class="hh-tbl"><thead><tr><th>#</th><th>名称</th><th class="num">涨跌幅</th><th class="num">热度值</th><th>题材归因</th></tr></thead><tbody>'
+      + hot.ths.map((s, i) => {
+        const o = sq(s.code);
+        const pct = s.pct != null ? s.pct : (o && o.pct != null ? o.pct : null);
+        const nm = s.name || (o && o.name) || s.code;
+        return `<tr><td class="hh-hot-no">${i + 1}</td>`
+          + `<td>${esc(nm)}<span class="hh-cnt">${s.code}</span></td>`
+          + `<td class="num ${pct != null ? heatCls(pct) : ''}">${pct != null ? heatPctTxt(pct) : '—'}</td>`
+          + `<td class="num">${fmtHeatNum(s.heat)}</td>`
+          + `<td class="hh-hot-reason" title="${esc(s.reason || '')}">${esc(s.reason || '—')}</td></tr>`;
+      }).join('') + '</tbody></table></div>';
+  } else thsHtml = '<div class="empty-tip">同花顺热股榜暂不可用（代理拉取失败，稍后再试）</div>';
+  let emHtml;
+  if (hot.em && hot.em.length) {
+    emHtml = '<div class="hh-sub2">东方财富人气榜（排名 + 较昨日变化）</div>'
+      + '<div class="hh-wrap"><table class="hh-tbl"><thead><tr><th>#</th><th>名称</th><th class="num">涨跌幅</th><th class="num">排名变化</th></tr></thead><tbody>'
+      + hot.em.slice(0, 50).map((s, i) => {
+        const o = sq(s.code);
+        const pct = o && o.pct != null ? o.pct : null;
+        const rc = s.rc;
+        const rcTxt = rc == null || rc === 0 ? '—' : (rc > 0 ? `<b class="hh-up">↑${rc}</b>` : `<b class="hh-down">↓${-rc}</b>`);
+        return `<tr><td class="hh-hot-no">${s.rk || i + 1}</td>`
+          + `<td>${esc((o && o.name) || '—')}<span class="hh-cnt">${s.code}</span></td>`
+          + `<td class="num ${pct != null ? heatCls(pct) : ''}">${pct != null ? heatPctTxt(pct) : '—'}</td>`
+          + `<td class="num">${rcTxt}</td></tr>`;
+      }).join('') + '</tbody></table></div>';
+  } else emHtml = '<div class="empty-tip">东财人气榜暂不可用（代理拉取失败，稍后再试）</div>';
+  return `<div class="hh-dual"><div>${thsHtml}</div><div>${emHtml}</div></div>`;
+}
+/* 热榜段独立刷新：只更新 #hotListSec，不重建整个热度视图（不打断板块明细展开状态） */
+async function refreshHotSection(force) {
+  const sec = document.getElementById('hotListSec');
+  if (!sec) return;
+  try {
+    const hot = await fetchHotLists(force);
+    const cur = document.getElementById('hotListSec');
+    if (cur) cur.innerHTML = hotListHtml(hot, state.snap);
+  } catch (e) {
+    const cur = document.getElementById('hotListSec');
+    if (cur) cur.innerHTML = '<div class="empty-tip">热股榜拉取失败：' + esc(e && e.message || '未知错误') + '</div>';
+  }
+}
+
 function renderHeatView() {
   const box = document.getElementById('heatBox');
   if (!box) return;
@@ -899,11 +975,25 @@ function renderHeatView() {
       <div class="hh-wrap"><table class="hh-tbl"><thead><tr><th>名称</th><th class="num">涨幅</th><th class="num">成交额</th><th>所属板块</th></tr></thead><tbody>
       ${lim.list.slice(0, 60).map(q => `<tr><td>${esc(q.name)}<span class="hh-cnt">${q.code}</span></td><td class="num hh-up">${heatPctTxt(q.pct)}</td><td class="num">${q.amount ? q.amount.toFixed(1) + ' 亿' : '—'}</td><td class="hh-tags">${(state.boardRev[q.code] || []).slice(0, 3).map(b => esc(b)).join(' · ') || '—'}</td></tr>`).join('')}
       </tbody></table></div></details>` : ''}
-    <details class="hh-foot"><summary>数据口径与来源（点开看）</summary>数据来源：腾讯行情 qt.gtimg.cn 全市场直连快照（沪深主板 + 创业板 + 科创板 + 北交所，代码清单来自随应用发布的股票字典；约 60 秒缓存复用，每次取数都会记入「设置 → 日志」）。涨停按「昨收×涨幅上限」还原涨停价精确判定。<br>口径提示：上方「上涨/下跌」主数字为<b>沪深两市</b>（与同花顺等行情软件大盘页可直接对照）；北交所单独一行小字。其余统计（涨跌分布 / 涨停复盘 / 成交额）为全市场口径；疑似停牌（零成交且现价=昨收）会计入平盘，同花顺口径里这类被剔除，这是平盘家数对不上的主要原因。点标题行「⬇ 下载源数据」导出<b>本次分析的完整源数据</b>（取数凭证 + 评分构成 + 三套口径家数 + 逐股明细 + 板块汇总 + 涨停复盘），拿它和同花顺逐股对账。</details>
+
+    <div class="hh-head">
+      <div class="hh-sub">热股榜 · 同花顺热度 × 东财人气（10 分钟缓存）</div>
+      <div class="hh-sorts"><button class="hh-sort" id="hotRefreshBtn" type="button">↻ 刷热榜</button></div>
+    </div>
+    <div id="hotListSec">${state.hot ? hotListHtml(state.hot, state.snap) : '<div class="empty-tip">热股榜加载中…</div>'}</div>
+    <details class="hh-foot"><summary>数据口径与来源（点开看）</summary>数据来源：腾讯行情 qt.gtimg.cn 全市场直连快照（沪深主板 + 创业板 + 科创板 + 北交所，代码清单来自随应用发布的股票字典；约 60 秒缓存复用，每次取数都会记入「设置 → 日志」）。涨停按「昨收×涨幅上限」还原涨停价精确判定。<br>热股榜：同花顺热股榜（dq.10jqka.com.cn，小时级，含热度值与题材归因）与东方财富人气榜（emappdata，排名+较昨日变化），经本站 Worker 服务端代理转发；东财榜只给代码，名称/涨跌幅由快照回填。板块热度 = 板块成分股平均涨幅。<br>口径提示：上方「上涨/下跌」主数字为<b>沪深两市</b>（与同花顺等行情软件大盘页可直接对照）；北交所单独一行小字。其余统计（涨跌分布 / 涨停复盘 / 成交额）为全市场口径；疑似停牌（零成交且现价=昨收）会计入平盘，同花顺口径里这类被剔除，这是平盘家数对不上的主要原因。点标题行「⬇ 下载源数据」导出<b>本次分析的完整源数据</b>（取数凭证 + 评分构成 + 三套口径家数 + 逐股明细 + 板块汇总 + 涨停复盘），拿它和同花顺逐股对账。</details>
   `;
   box.querySelectorAll('.hh-sort[data-hsort]').forEach(btn => {
     btn.onclick = () => { state.heatSort = btn.dataset.hsort; renderHeatView(); };
   });
+  /* v3.23.8 热股榜：进页自动拉一次（缓存 10 分钟）；「刷热榜」强刷 */
+  const hotBtn = document.getElementById('hotRefreshBtn');
+  if (hotBtn) hotBtn.onclick = () => {
+    const sec = document.getElementById('hotListSec');
+    if (sec) sec.innerHTML = '<div class="empty-tip">热股榜拉取中…</div>';
+    refreshHotSection(true);
+  };
+  if (!state.hot) refreshHotSection(false);
   /* v3.9.10 数据下载：把这次快照真实拿到的逐股数据导出成 CSV（Excel 可直接打开），
      用户拿它和同花顺逐股对照，涨跌家数对不上时能自己找出是哪几只票口径不同。 */
   box.querySelectorAll('.hh-sort[data-hexport]').forEach(btn => {

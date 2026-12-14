@@ -2333,3 +2333,10 @@ details.hh-foot[open] > summary { color: var(--ink-2); margin-bottom: 2px; }
 /* --- v3.23.4 持仓表成本价格可点击改成本（替代「维护持仓」弹窗） --- */
 td.cost-edit { cursor: pointer; text-decoration: underline dotted rgba(128, 128, 128, .55); text-underline-offset: 4px; }
 td.cost-edit:hover { color: var(--blue); }
+
+/* --- v3.23.8 热股榜：同花顺 × 东财双栏 --- */
+.hh-dual { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+@media (max-width: 900px) { .hh-dual { grid-template-columns: 1fr; } }
+.hh-sub2 { font-size: 12px; color: var(--txt-dim, #888); margin: 4px 0 6px; }
+.hh-hot-no { color: var(--txt-dim, #888); width: 28px; font-variant-numeric: tabular-nums; }
+.hh-hot-reason { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--txt-dim, #888); }
