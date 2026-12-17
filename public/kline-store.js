@@ -219,9 +219,13 @@ const KLib = {
 
     /* ② 找出缺当日 / 数据不足 250 根的票 → 逐只补。
        v3.17.5 追加：末根是「今天盘中半根」（旧版盘中同步留下的污染）的票也重拉 ——
-       拉回来 strip 掉半根后落库 = 干净地停在上一交易日，收盘后再同步自然补上全根。 */
+       拉回来 strip 掉半根后落库 = 干净地停在上一交易日，收盘后再同步自然补上全根。
+       v3.23.9 跳过基金（ETF/LOF）：字典并入 etf-dict 后多了 ~2000 只基金，
+       动量筛选的「全市场排名」口径是股票，基金混进来只会白打 K 线请求；
+       单只基金的 K 线仍可按需拉（个股诊断直接 fetchOne，东财 secid 兼容 ETF）。 */
     const need = [];
     for (const code of Object.keys(StockDict.d)) {
+      if (typeof isFundCode === 'function' && isFundCode(code)) continue;
       const rec = map.get(code);
       if (!rec || !rec.bars.length || rec.bars[rec.bars.length - 1][0] < target || rec.bars.length < 250
         || this.isPartial(rec.bars[rec.bars.length - 1][0])) {

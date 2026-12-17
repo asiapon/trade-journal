@@ -10,7 +10,7 @@
    [x] ui/bind（v0.11.0）
    已拆出：shared/utils · core/netlog · core/stockdict · core/data-layer · sources/quotes
    ============================================================ */
-import { $, toast, fmt2, fmtP, fmtPct, pnlCls, esc, fmtTime, nowLocalInput, inferMarket, MKT_NAME } from './shared/utils.js';
+import { $, toast, fmt2, fmtP, fmtPct, pnlCls, esc, fmtTime, nowLocalInput, inferMarket, isFundCode, MKT_NAME } from './shared/utils.js';
 import { NetLog, sjTokenHeaders } from './core/netlog.js';
 import { StockDict } from './core/stockdict.js';
 import { DL } from './core/data-layer.js';
@@ -116,6 +116,7 @@ globalThis.NetLog = NetLog;
 globalThis.NetQuote = NetQuote;
 globalThis.StockDict = StockDict;
 globalThis.inferMarket = inferMarket;
+globalThis.isFundCode = isFundCode;
 globalThis.rpc = rpc;
 globalThis.sjTokenHeaders = sjTokenHeaders;
 globalThis.ModelMgr = ModelMgr;

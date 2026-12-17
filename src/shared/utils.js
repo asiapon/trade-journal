@@ -39,8 +39,16 @@ export function nowLocalInput() {
 }
 export function inferMarket(code) {
   if (/^6/.test(code)) return 'sh';
+  if (/^5/.test(code)) return 'sh';     // v3.23.9 沪市基金：50 LOF/封基、51/56/58 ETF（此前落到默认 sz，510300 快照拉不到）
   if (/^(0|3)/.test(code)) return 'sz';
+  if (/^1[56]/.test(code)) return 'sz'; // 深市基金：159 ETF、16x LOF
   if (/^(4|8|9)/.test(code)) return 'bj';
   return 'sz';
+}
+/* v3.23.9 基金/ETF 代码判定（A 股股票不存在 5 开头与 15/16 开头，判定无歧义）。
+   消费点：K 线全库同步跳过基金（字典并入 ETF 后不额外打 ~1500 次请求）；
+   市场热度快照本就按股票前缀过滤，无需再判。 */
+export function isFundCode(code) {
+  return /^5/.test(String(code || '')) || /^1[56]/.test(String(code || ''));
 }
 export const MKT_NAME = { sh: '沪市', sz: '深市', bj: '北交所', bse: '北交所' };

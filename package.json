@@ -8,24 +8,19 @@
     "build": "vite build",
     "preview": "vite preview --port 4173",
     "test": "vitest run",
-
     "cli": "node scripts/cli.mjs",
     "check": "node scripts/cli.mjs dev check",
-
     "publish": "node scripts/cli.mjs help",
     "publish:check": "node scripts/cli.mjs dev check",
     "publish:cf": "node scripts/cli.mjs cf deploy",
     "publish:self": "node scripts/cli.mjs self deploy",
     "publish:local": "node scripts/cli.mjs dev preview",
-
     "deploy:cf": "node scripts/cli.mjs cf deploy",
     "deploy:self": "node scripts/cli.mjs self deploy",
-
     "cf:bootstrap": "node scripts/cli.mjs cf bootstrap",
     "cf:status": "node scripts/cli.mjs cf status",
     "cf:logs": "node scripts/cli.mjs cf logs",
     "cf:delete": "node scripts/cli.mjs cf remove",
-
     "self:install": "node scripts/cli.mjs self install",
     "self:start": "node scripts/cli.mjs self start",
     "self:stop": "node scripts/cli.mjs self stop",
@@ -33,7 +28,7 @@
   },
   "devDependencies": {
     "vite": "^6.0.0",
-    "wrangler": "^4.151.1",
-    "vitest": "^5.0.5"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.151.1"
   }
 }

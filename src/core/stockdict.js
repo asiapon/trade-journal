@@ -27,7 +27,31 @@ export const StockDict = {
       } catch (e) { NetLog.push('dict', '股票字典 stock-dict.json', false, Date.now() - t0, e.message || String(e)); /* 拉取失败：仅用已学到的条目 */ }
     }
     this.ready = true;
+    await this.initEtf();
     this.learnFromState();
+  },
+  /* v3.23.9 ETF/LOF 字典（etf-dict.json，生成见 scripts/dev/gen-etf-dict.mjs）。
+     与股票字典合并存进同一个 d：名称显示/拼音联想/resolve 全部自动生效。
+     消费侧用 isFundCode(code) 判别基金（K 线全库同步跳过、热度快照本就按股票前缀过滤）。 */
+  async initEtf() {
+    const SEED_KEY = 'sj_etf_dict_seed', AT_KEY = 'sj_etf_dict_at';
+    const TTL = 14 * 24 * 3600 * 1000;
+    let seeded = false;
+    try {
+      const at = Number(localStorage.getItem(AT_KEY) || 0);
+      const seed = localStorage.getItem(SEED_KEY);
+      if (seed && at && Date.now() - at < TTL) { seeded = this.apply(seed) >= 300; }
+    } catch (e) { /* */ }
+    if (seeded) return;
+    const t0 = Date.now();
+    try {
+      const res = await fetch('etf-dict.json?v=' + APP_VER, { cache: 'no-cache' });
+      const raw = await res.text();
+      if (this.apply(raw) >= 300) {
+        NetLog.push('dict', '基金字典 etf-dict.json', true, Date.now() - t0, '种子载入');
+        try { localStorage.setItem(SEED_KEY, raw); localStorage.setItem(AT_KEY, String(Date.now())); } catch (e) { /* 配额满 */ }
+      }
+    } catch (e) { NetLog.push('dict', '基金字典 etf-dict.json', false, Date.now() - t0, e.message || String(e)); /* 失败不阻塞：股票照常 */ }
   },
   apply(raw) {
     let j = null;
