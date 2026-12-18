@@ -510,11 +510,14 @@ export function setTfStock(code, name) {
   inp.value = name ? `${code} ${name}` : code;
   inp.dataset.code = code || '';
   inp.dataset.sname = name || '';
-  /* v3.23.10 基金最小报价单位 0.001：选定 ETF/LOF 时价格框放开千分位并提示，股票维持 0.01 */
+  /* v3.23.10 基金最小报价单位 0.001：选定 ETF/LOF 时价格框放开千分位并提示，股票维持 0.01。
+     v3.23.10a 修：min 必须与 step 同步——min=0.001 + step=0.01 的合法网格是 0.001+0.01k，
+     永远凑不出 8.74 这类整分价（浏览器提示「最近的两个有效值为 8.731 和 8.741」）。 */
   const p = $('tfPrice');
   if (p) {
     const fund = isFundCode(code);
     p.step = fund ? '0.001' : '0.01';
+    p.min = fund ? '0.001' : '0.01';
     p.placeholder = fund ? '价格（基金 3 位小数，如 2.135）' : '价格';
   }
 }
