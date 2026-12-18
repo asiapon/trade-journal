@@ -1,5 +1,5 @@
 /* 自选域：分组 / 排序 / 卡片与弹窗（v0.11.0 自单体拆出） */
-import { $, toast, fmt2, fmtP, fmtPct, pnlCls, esc, fmtTime, nowLocalInput, inferMarket, MKT_NAME } from '../shared/utils.js';
+import { $, toast, fmt2, fmtPx, fmtP, fmtPct, pnlCls, esc, fmtTime, nowLocalInput, inferMarket, MKT_NAME } from '../shared/utils.js';
 import { NetLog, sjTokenHeaders } from '../core/netlog.js';
 import { StockDict } from '../core/stockdict.js';
 import { DL } from '../core/data-layer.js';
@@ -141,12 +141,12 @@ export function paintWatch(m, M) {
   table.querySelector('tbody').innerHTML = M.items.map(({ w, q, price, chg, anchor, gain, addDate }) => {
     return `<tr data-id="${w.id}">
       <td class="cell-title"><div class="stock-cell"><span class="sc-name">${esc(w.stock_name || '')}</span><span class="sc-code">${esc(w.stock_code)}</span></div></td>
-      <td class="num" data-label="最新">${price != null ? fmt2(price) : FAIL}</td>
+      <td class="num" data-label="最新">${price != null ? fmtPx(price, w.stock_code) : FAIL}</td>
       <td class="num ${chg != null ? pnlCls(chg) : ''}" data-label="涨幅">${chg != null ? fmtPct(chg) : FAIL}</td>
-      <td class="num" data-label="今开">${q && q.open != null ? fmt2(q.open) : '—'}</td>
-      <td class="num" data-label="最高">${q && q.high != null ? fmt2(q.high) : '—'}</td>
-      <td class="num" data-label="最低">${q && q.low != null ? fmt2(q.low) : '—'}</td>
-      <td class="num" data-label="昨收">${q && q.prevClose != null ? fmt2(q.prevClose) : '—'}</td>
+      <td class="num" data-label="今开">${q && q.open != null ? fmtPx(q.open, w.stock_code) : '—'}</td>
+      <td class="num" data-label="最高">${q && q.high != null ? fmtPx(q.high, w.stock_code) : '—'}</td>
+      <td class="num" data-label="最低">${q && q.low != null ? fmtPx(q.low, w.stock_code) : '—'}</td>
+      <td class="num" data-label="昨收">${q && q.prevClose != null ? fmtPx(q.prevClose, w.stock_code) : '—'}</td>
       <td class="num hint adate" data-label="自选日">${addDate}</td>
       <td class="num" data-label="自选价">${anchor != null ? fmtP(anchor) : '—'}</td>
       <td class="num ${gain != null ? pnlCls(gain) : ''}" data-label="自选收益">${gain != null ? fmtPct(gain) : '—'}</td>

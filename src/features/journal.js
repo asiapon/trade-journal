@@ -1,5 +1,5 @@
 /* 记账域：费用引擎 / 记录渲染 / 记账表单 / 自然语言解析（v0.11.0 自单体拆出） */
-import { $, toast, fmt2, fmtP, fmtPct, pnlCls, esc, fmtTime, nowLocalInput, inferMarket, MKT_NAME } from '../shared/utils.js';
+import { $, toast, fmt2, fmtPx, fmtP, fmtPct, pnlCls, esc, fmtTime, nowLocalInput, inferMarket, MKT_NAME } from '../shared/utils.js';
 import { doLogout } from './auth.js';
 import { NetLog, sjTokenHeaders } from '../core/netlog.js';
 import { StockDict } from '../core/stockdict.js';
@@ -338,7 +338,7 @@ export function renderTrades() {
       <tr class="stockagg" data-code="${esc(g.code)}" title="点击展开每笔明细与期间盈亏">
         <td class="cell-title"><div class="stock-cell"><span class="sc-name">${esc(g.name)}</span><span class="sc-code">${esc(g.code)}</span></div></td>
         <td class="num" data-label="成交量(买/卖)">${g.buyQty || '—'} / ${g.sellQty || '—'}</td>
-        <td class="num" data-label="成交均价(买/卖)">${g.buyQty ? fmt2(g.buyAmt / g.buyQty) : '—'} / ${g.sellQty ? fmt2(g.sellAmt / g.sellQty) : '—'}</td>
+        <td class="num" data-label="成交均价(买/卖)">${g.buyQty ? fmtPx(g.buyAmt / g.buyQty, g.code) : '—'} / ${g.sellQty ? fmtPx(g.sellAmt / g.sellQty, g.code) : '—'}</td>
         <td class="num" data-label="成交额">${fmt2(g.amt)}</td>
         <td class="num" data-label="买/卖笔数">${g.buys} / ${g.sells}</td>
         <td class="num" data-label="费用">${fmt2(g.fee)}</td>
@@ -364,7 +364,7 @@ export function renderTrades() {
       <td class="tm-cell" data-label="时间">${dateStr}<br><span class="tm-sub">${timeStr}</span></td>
       <td data-label="方向"><span class="tag ${t.transaction_type}">${t.transaction_type === 'buy' ? '买入' : '卖出'}</span></td>
       <td class="cell-title"><div class="stock-cell"><span class="sc-name">${esc(t.stock_name || '')}</span><span class="sc-code">${esc(t.stock_code)}</span></div></td>
-      <td class="num" data-label="价格">${fmt2(t.price)}</td>
+      <td class="num" data-label="价格">${fmtPx(t.price, t.stock_code)}</td>
       <td class="num" data-label="数量">${t.quantity}</td>
       <td class="num" data-label="成交金额">${fmt2(t.gross_amount)}</td>
       <td class="num fee-cell" data-id="${t.id}" data-label="费用" title="点击展开费用明细">${fmt2(fee)}</td>
@@ -510,6 +510,13 @@ export function setTfStock(code, name) {
   inp.value = name ? `${code} ${name}` : code;
   inp.dataset.code = code || '';
   inp.dataset.sname = name || '';
+  /* v3.23.10 基金最小报价单位 0.001：选定 ETF/LOF 时价格框放开千分位并提示，股票维持 0.01 */
+  const p = $('tfPrice');
+  if (p) {
+    const fund = isFundCode(code);
+    p.step = fund ? '0.001' : '0.01';
+    p.placeholder = fund ? '价格（基金 3 位小数，如 2.135）' : '价格';
+  }
 }
 export function resolveTfStock() {
   const inp = $('tfStock');

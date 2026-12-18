@@ -1,5 +1,5 @@
 /* 总览域：今日统计 / 持仓渲染（移动加权平均）（v0.11.0 自单体拆出） */
-import { $, toast, fmt2, fmtCost, fmtP, fmtPct, pnlCls, esc, fmtTime, nowLocalInput, inferMarket, MKT_NAME } from '../shared/utils.js';
+import { $, toast, fmt2, fmtPx, fmtCost, fmtP, fmtPct, pnlCls, esc, fmtTime, nowLocalInput, inferMarket, MKT_NAME } from '../shared/utils.js';
 import { NetLog, sjTokenHeaders } from '../core/netlog.js';
 import { StockDict } from '../core/stockdict.js';
 import { DL } from '../core/data-layer.js';
@@ -252,7 +252,7 @@ export function renderHoldings() {
       <td class="num ${floatPct != null ? pnlCls(floatPct) : ''}" data-label="盈亏%">${floatPct != null ? fmtPct(floatPct) : NA}</td>
       <td class="num" data-label="数量">${h.qty}</td>
       <td${costAttrs || ' class="num"'} data-label="成本价">${costPrice != null ? fmtCost(costPrice) : '—'}</td>
-      <td class="num price-cell" data-label="现价">${price != null ? fmt2(price) : NA}</td>
+      <td class="num price-cell" data-label="现价">${price != null ? fmtPx(price, h.code) : NA}</td>
       <td class="num ${dayPnl != null ? pnlCls(dayPnl) : ''}" data-label="当日盈亏">${dayPnl != null ? (dayPnl >= 0 ? '+' : '') + fmt2(dayPnl) : NA}</td>
       <td class="num ${dayPct != null ? pnlCls(dayPct) : ''}" data-label="当日盈亏%">${dayPct != null ? fmtPct(dayPct) : NA}</td>
     </tr>`;
@@ -319,7 +319,7 @@ export function stockDetailRow(g) {
   const sdCls = v => (v > 0 ? 'up' : v < 0 ? 'down' : '');
   const chips = `
     <div class="idx-bar idx-bar-lg sd-chips">
-      ${sdChip('持仓', has && h.qty ? h.qty + ' 股' : '已清仓', '', price != null ? '现价 ' + fmt2(price) : '现价未获取')}
+      ${sdChip('持仓', has && h.qty ? h.qty + ' 股' : '已清仓', '', price != null ? '现价 ' + fmtPx(price, h.code) : '现价未获取')}
       ${sdChip('成本', has && h.qty ? fmtP(costW) + ' / ' + fmtP(costD) : '—', '', '加权 / 摊薄')}
       ${sdChip('累计已实现', has ? sdSign(h.realized) + fmt2(h.realized) : '—', sdCls(has ? h.realized : 0), '期间 ' + sdSign(realizedSum) + fmt2(realizedSum))}
       ${sdChip('当笔盈亏', sdSign(realizedOpSum) + fmt2(realizedOpSum), sdCls(realizedOpSum), '卖出配当日买入')}

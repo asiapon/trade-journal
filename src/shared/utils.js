@@ -24,6 +24,14 @@ export function fmtCost(n) {
   if (n == null || isNaN(n)) return '—';
   return Number(n).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 3 });
 }
+/* v3.23.10 价格显示按品种自适应：场内基金最小报价单位 0.001 元（股票 0.01），
+   ETF/LOF 的现价、流水价格、成交均价一律 3 位小数；股票维持 2 位。
+   code 缺省/非基金按 2 位处理（调用点拿不到代码时退化为旧行为，不改变现有股票显示）。 */
+export function fmtPx(n, code) {
+  if (n == null || isNaN(n)) return '—';
+  const d = isFundCode(code) ? 3 : 2;
+  return Number(n).toLocaleString('zh-CN', { minimumFractionDigits: d, maximumFractionDigits: d });
+}
 export function pnlCls(n) { return n > 0 ? 'pos' : n < 0 ? 'neg' : 'neu'; }
 export function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 export function fmtTime(ts, withYear) {
