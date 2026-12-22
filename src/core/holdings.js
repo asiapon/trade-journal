@@ -13,10 +13,15 @@
      改基线不会改写历史。
    v3.23.3 基线存储并入 positions 表（is_base=1 行 + base_qty/base_cost 快照列），
    settings.pos_base 中转层退役；读取入口 posBases() 对新旧存储做了透明兼容。
-   v3.23.7 摊薄成本改为「永续账本」模型：每只股票一个账户，占用资金 =
-   Σ买入净额 − Σ卖出净额（基线股票从基线成本起算），清仓只归零股数与
-   加权成本，摊薄累计器贯穿清仓永不清零——清仓再买时之前盈亏继续滚入
-   新持仓成本，与券商 APP 摊薄成本口径一致。
+   v3.24.0 摊薄成本引入「轮次」边界（推翻 v3.23.7 永续账本）：
+   - 轮内：占用资金 = Σ买入净额 − Σ卖出净额（卖出回款实时退回占用，
+     卖盈亏摊入剩余成本），同日卖光再买回 = 占用延续（做 T 延续口径）；
+   - 清仓后「隔日」再买回 = 上一轮封账：本轮已实现盈亏归档（realizedArch）、
+     占用清零，新一轮从新买价起算——成本不再被历史盈亏永久污染；
+   - h.realized = 本轮已实现（封账后归零重计）；realizedArch = 已封账轮次合计；
+     realizedOp = 全历史当笔口径累计（做 T 统计，不随轮次重置）；
+   - 清仓股展示规则不变：清仓当日保留显示落地盈亏，隔天从持仓表消失。
+   （2026-12-22 用户定版，参照其 Flask 记账项目口径补齐封轮环节）
    ============================================================ */
 import { S } from './app-state.js';
 
@@ -42,7 +47,7 @@ export function posBases() {
 }
 
 function newHold(code, base) {
-  const h = { code, name: '', market: '', qty: 0, costValue: 0, dilutedValue: 0, realized: 0, realizedOp: 0, timeline: [], dayKey: '', dayQty: 0, dayCost: 0 };
+  const h = { code, name: '', market: '', qty: 0, costValue: 0, dilutedValue: 0, realized: 0, realizedArch: 0, realizedOp: 0, lastClearDay: '', timeline: [], dayKey: '', dayQty: 0, dayCost: 0 };
   if (base) {
     h.isBase = true;
     h.baseDate = base.base_date || '';
@@ -70,6 +75,15 @@ function applyTrade(h, t) {
   const tKey = dayKeyOf(t.transaction_time);
   if (tKey !== h.dayKey) { h.dayKey = tKey; h.dayQty = 0; h.dayCost = 0; }
   if (t.transaction_type === 'buy') {
+    /* v3.24.0 轮次边界：清仓后「隔日」再买 → 上一轮封账：本轮已实现归档、占用清零，
+       新一轮从新买价起算（历史盈亏不再滚入新持仓成本）。
+       「同日」再买（tKey == lastClearDay）不封账 → 占用 = 旧占用 − 卖出回款 + 新买入，
+       做当 T 延续口径。基线股票的轮次从基线日起算（基线点 realized/diluted 同起点）。 */
+    if (h.qty <= 0 && h.lastClearDay && tKey > h.lastClearDay) {
+      h.realizedArch += h.realized;
+      h.realized = 0;
+      h.dilutedValue = 0;
+    }
     h.qty += t.quantity;
     h.costValue += t.gross_amount + feeTotal;      // 加权：费用计入成本
     h.dilutedValue += t.gross_amount + feeTotal;
@@ -95,16 +109,12 @@ function applyTrade(h, t) {
     }
     h.realizedOp += pnlOp;
     h.costValue -= t.quantity * avg;
-    h.dilutedValue -= net;              // 账本口径：占用资金 = 累计投入 − 累计回收
+    h.dilutedValue -= net;              // 占用资金 − 卖出回款（清仓笔同样扣：回款退回资金池）
     h.qty -= t.quantity;
-    /* 清仓处理（v3.23.7 账本模型）：
-       - qty 归零、加权成本 costValue 归零（它是「当前这一轮」的统计基准，
-         卖出盈亏 vs 加权成本必须按本轮算，清仓后新一轮从零起算）；
-       - 摊薄累计器 dilutedValue **不清零**——它代表这只股票的永续账户
-         （占用资金 = Σ买入净额 − Σ卖出净额），清仓只是股数=0 的中间态，
-         当天再买/日后再买都继续滚动：之前赚的钱摊低成本、亏的钱摊高成本，
-         与券商 APP 的摊薄成本口径一致。清仓股的 dilutedValue = −累计已实现盈亏。 */
-    if (h.qty <= 0.0001) { h.qty = 0; h.costValue = 0; }
+    /* v3.24.0 清仓：qty 归零、加权成本归零；占用保留在 dilutedValue（= −本轮已实现盈亏），
+       供「同日再买延续」衔接；是否封账由下一笔买入的日期判定（见买入分支轮次边界）。
+       lastClearDay 记清仓日：持仓表「清仓当日保留显示、隔天消失」的展示层已按日期过滤。 */
+    if (h.qty <= 0.0001) { h.qty = 0; h.costValue = 0; h.lastClearDay = tKey; }
     h.timeline.push({ t, avg, realized: pnl, realizedOp: pnlOp });
   }
 }

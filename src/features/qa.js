@@ -454,7 +454,7 @@ export function qaHoldingsSummary() {
     const q = qm.get(h.code);
     const px = q && q.price != null ? Number(q.price) : null;
     const costW = h.costValue / h.qty;      // 加权成本（含手续费）
-    const costD = h.dilutedValue / h.qty;   // 摊薄成本（已实现盈亏滚入）
+    const costD = h.dilutedValue / h.qty;   // 摊薄成本（本轮占用资金口径，同日做 T 延续滚入）
     const pnl = px != null ? h.qty * px - h.costValue : null;
     out.push(`${h.name || h.code}(${h.code})：${h.qty}股，加权成本 ${costW.toFixed(3)}，摊薄成本 ${costD.toFixed(3)}`
       + (px != null ? `，现价 ${px}` : '')
