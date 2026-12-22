@@ -275,6 +275,10 @@ FN.app_update = async (db, p) => {
   /* 对齐 PG：rec = (现有行 || (p_data - owner_id - id)) - id，owner_id 强制回写本人 */
   const merged = Object.assign({}, exist, data);
   delete merged.id; delete merged.owner_id;
+  /* v3.24.0a 修：UPDATE 不刷新 updated_at 的瑕疵（INSERT 有 fillServerTimes 兜底，
+     UPDATE 一直漏——positions 基线等改完 updated_at 还停在旧日期，排查误导）。
+     PG 版靠触发器兜底，D1 层在 UPDATE 时强制补服务器时间（客户端传的无效） */
+  if (TABLE_COLS[t].includes('updated_at')) merged.updated_at = nowIso();
   const cols = Object.keys(merged).filter(c => TABLE_COLS[t].includes(c));
   const sets = cols.map(c => `${c} = ?`).join(', ');
   await db.prepare(`UPDATE ${t} SET ${sets} WHERE id = ? AND owner_id = ?`)
