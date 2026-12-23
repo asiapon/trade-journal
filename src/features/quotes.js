@@ -35,6 +35,9 @@ export const NetQuote = {
     { sym: 'sh000852', name: '中证1000', secid: '1.000852' },
   ],
   prefix(market, code) {
+    /* v3.24.1 修：自选表无 market 列（D1 schema 就没有），北交所票落到旧兜底正则
+       被拼成 sh920690（^9 命中沪）导致获取失败。兜底统一走 inferMarket（920/8/4 → bj） */
+    if (!market) market = inferMarket(code);
     if (market === 'bj' || market === 'bse') return 'bj' + code;
     if (market === 'sz') return 'sz' + code;
     if (market === 'sh') return 'sh' + code;
